@@ -63,11 +63,7 @@ The harmonic function has no learned parameters, so it cannot overfit. With 50% 
 - The Word source was not available, so the report was rebuilt in HTML with the same style. Source: `report_src/report.html` and figures. To regenerate it, print the HTML to PDF with Edge headless.
 
 ### 2.5 Graph explorer
-`explorer.html` + `data.js` (from `Elliptic Explorer.zip`) show each time step, true labels vs Random Forest results, and per-step stats. Serve it locally:
-```
-.venv\Scripts\python -m http.server 8765 --bind 127.0.0.1
-```
-Then open http://127.0.0.1:8765/explorer.html. Worth looking at: steps 42 vs 43 in "RF result" mode (the drift is visible).
+The old 2D explorer was replaced by the 3D demo: open `viz/explorer3d.html` directly in a browser (no server needed).
 
 ### 2.6 Notebook 06: label propagation (requested by the professor)
 `notebooks/06_propagation_labels.ipynb`, built by `tools/build_nb06.py` and executed. Also sent separately as `label_propagation_elliptic.md`.

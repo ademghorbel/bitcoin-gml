@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Detecting Illicit Bitcoin Transactions with Graph ML</title>
+<style>
+@page { size: A4; margin: 13mm 16mm 13mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 10pt; color: #000; line-height: 1.22; margin: 0; }
+h1 { color: #1F3864; font-size: 21pt; margin: 0 0 2pt; }
+.sub { color: #2E74B5; font-size: 14pt; margin: 0 0 3pt; }
+.byline { font-size: 10.5pt; padding-bottom: 5pt; border-bottom: 1.5pt solid #2E74B5; margin-bottom: 10pt; }
+h2 { color: #1F3864; font-size: 14pt; margin: 12pt 0 5pt; break-after: avoid; }
+h3 { color: #1F3864; font-size: 11.5pt; margin: 9pt 0 4pt; break-after: avoid; }
+.box { border: 1pt solid; padding: 5pt 8pt; margin: 8pt 0; break-inside: avoid; }
+.blue { background: #DEEAF6; border-color: #2E74B5; }
+.yellow { background: #FFF2CC; border-color: #BF9000; }
+.green { background: #E2EFD9; border-color: #538135; }
+.box p { margin: 2pt 0; }
+table { border-collapse: collapse; width: 100%; margin: 3pt 0 6pt; font-size: 10pt; break-inside: avoid; }
+th { background: #D9D9D9; text-align: left; font-weight: bold; }
+th, td { border: 0.6pt solid #A6A6A6; padding: 1.5pt 5pt; }
+td.n, th.n { text-align: center; }
+tr.best td { background: #E2EFD9; font-weight: bold; }
+tr.warn td { background: #FBE4D5; }
+.cap { font-style: italic; color: #404040; font-size: 9.5pt; margin: 3pt 0; }
+ul { margin: 3pt 0 6pt; padding-left: 16pt; }
+li { margin: 1.5pt 0; }
+img { display: block; margin: 0 auto; max-width: 100%; }
+.new { color: #C00000; font-weight: bold; font-size: 8.5pt; vertical-align: 1pt; }
+.keep { break-inside: avoid; }
+</style></head>
+<body>
+
+<h1>Detecting Illicit Bitcoin Transactions with Graph ML</h1>
+<div class="sub">From centralities to graph neural networks</div>
+<div class="byline"><b>Adam GHORBEL</b> &nbsp;|&nbsp; Graph Machine Learning &nbsp;|&nbsp; 1 December 2026</div>
+
+<div class="box blue">
+<p><b>Question:</b> what do we gain by using the transaction graph, beyond the features of each transaction?</p>
+<p><b>Input:</b> a Bitcoin transaction and its neighbours &rarr; <b>Output:</b> ILLICIT or LICIT</p>
+<p><b>Constraint:</b> learn on the past, predict the future (time split); only 2% of transactions are illicit</p>
+</div>
+
+<h2>1. Project architecture</h2>
+<img src="fig1_v4.png" style="width:100%">
+<p class="cap">Figure 1. Three ways of using the graph, following the course (centralities, shallow embeddings, GNNs), then a hybrid.</p>
+
+<h2>2. Data and evaluation</h2>
+<table>
+<tr><th>Elliptic dataset</th><th>Size</th><th>Labels</th><th>Used for</th></tr>
+<tr><td>Nodes = transactions</td><td>203,769</td><td>2% illicit, 21% licit, 77% unknown</td><td>classification</td></tr>
+<tr><td>Edges = BTC flows</td><td>234,355 (density 5.6e-6)</td><td>-</td><td>graph methods</td></tr>
+<tr><td>Train: time steps 1-34</td><td>29,894 labelled</td><td>-</td><td>fitting (30-34: GNN validation)</td></tr>
+<tr><td>Test: time steps 35-49</td><td>16,670 labelled</td><td>1,083 illicit</td><td>final scores only</td></tr>
+</table>
+<ul>
+<li><b>Features:</b> LF = 93 features of the transaction itself; AF = LF + 72 features <b>averaged over its 1-hop neighbours</b> (message passing done by hand by Elliptic).</li>
+<li><b>The graph is 49 islands:</b> 49 connected components = 49 time steps; 100% of edges stay inside one step (1,089 to 7,880 nodes each).</li>
+<li><b>Weak homophily:</b> only 12% of an illicit node&rsquo;s neighbours are illicit (6x the base rate, but most neighbours are licit or unknown).</li>
+<li><b>Metric:</b> precision, recall and F1 of the <b>illicit class</b>. Answering &ldquo;licit&rdquo; everywhere gives 93% accuracy.</li>
+</ul>
+
+<h2>3. Results on the test period (steps 35-49)</h2>
+<div class="keep">
+<p class="cap">Table 1. All methods, same split and metric. GNNs: mean &plusmn; std over 5 seeds. Baseline without the graph: RF on LF.</p>
+<table>
+<tr><th>Family</th><th>Method</th><th class="n">Precision</th><th class="n">Recall</th><th class="n">F1 illicit</th></tr>
+<tr><td>Baseline</td><td>RF on LF (no graph)</td><td class="n">0.900</td><td class="n">0.711</td><td class="n">0.794</td></tr>
+<tr><td>1. Classical</td><td>RF on centralities only</td><td class="n">0.046</td><td class="n">0.013</td><td class="n">0.020</td></tr>
+<tr><td>1. Classical</td><td>RF on LF + centralities</td><td class="n">0.908</td><td class="n">0.708</td><td class="n">0.796</td></tr>
+<tr class="best"><td>1. Classical</td><td>RF on AF (neighbour features)</td><td class="n">0.970</td><td class="n">0.721</td><td class="n">0.827</td></tr>
+<tr><td>2. Embeddings</td><td>RF on DeepWalk / node2vec only</td><td class="n">0.000</td><td class="n">0.000</td><td class="n">0.000</td></tr>
+<tr><td>2. Embeddings</td><td>RF on LF + DeepWalk</td><td class="n">0.915</td><td class="n">0.705</td><td class="n">0.797</td></tr>
+<tr><td>3. GNN</td><td>GCN AF</td><td class="n">0.843</td><td class="n">0.518</td><td class="n">0.640 &plusmn; 0.020</td></tr>
+<tr><td>3. GNN</td><td>GAT AF</td><td class="n">0.754</td><td class="n">0.534</td><td class="n">0.623 &plusmn; 0.035</td></tr>
+<tr><td>3. GNN</td><td>GraphSAGE AF (best GNN)</td><td class="n">0.805</td><td class="n">0.604</td><td class="n">0.690 &plusmn; 0.014</td></tr>
+<tr><td>4. Hybrid</td><td>RF on LF + GraphSAGE embedding</td><td class="n">0.978</td><td class="n">0.706</td><td class="n">0.820</td></tr>
+<tr><td>4. Hybrid</td><td>RF on AF + GraphSAGE embedding</td><td class="n">0.982</td><td class="n">0.718</td><td class="n">0.830</td></tr>
+</table>
+</div>
+<p class="cap">All numbers come from the final notebook (one full Kaggle run). An earlier run gave RF AF 0.830 and GraphSAGE AF 0.679 &plusmn; 0.009.</p>
+<ul>
+<li><b>Centralities:</b> global position in the graph says nothing about fraud. Illicit and licit medians are almost equal; they rank 62nd to 98th of 101 features.</li>
+<li><b>Embeddings:</b> real signal (F1 0.57-0.65 on a random split) but <b>transductive</b>: walks never cross time steps, so each step is its own island and nothing transfers to the future.</li>
+<li><b>GNNs:</b> inductive (shared weights work on unseen graphs), but they lose to the RF: averaging mostly licit or unknown neighbours <b>dilutes</b> the illicit signal. GraphSAGE keeps the node&rsquo;s own vector apart, so it is the best and most stable; GCN on LF is the worst (0.500).</li>
+</ul>
+<div class="box yellow">
+<p><b>Key finding:</b> the graph helps, but <b>locally</b> (1-2 hops). The hand-made neighbour features (AF) add <b>+0.033</b> F1 over LF. GraphSAGE learns about <b>80% of that gain by itself</b> (LF + embedding: 0.794 &rarr; 0.820). On top of AF it adds +0.003, too little to conclude.</p>
+</div>
+
+<div class="keep">
+<h2>4. Robustness over time</h2>
+<img src="fig2_v4.png" style="width:100%">
+<p class="cap">Figure 2. F1 illicit per test time step, best model of each family. Grey area: after the dark market shutdown.</p>
+</div>
+<ul>
+<li>Steps 35-42: the RF stays between <b>0.77 and 0.98</b>, the hybrid follows it, GraphSAGE is 0.1 to 0.3 lower.</li>
+<li><b>Step 43:</b> a large dark market closed and illicit behaviour changed. <b>Every model trained once on steps 1-34 drops to F1 near 0</b>, GNN included (RF on AF: 0.914 &rarr; 0.032). This is <b>concept drift</b>: the models catch fraud they have already seen, not new fraud.</li>
+</ul>
+
+<h2>5. Additional experiments</h2>
+
+<div class="keep">
+<h3>5.1 How many GNN layers? (depth ablation)</h3>
+<p>Each layer adds one hop. The main runs use 2 layers, as in the course and in the original Elliptic GCN. We tested 1, 2 and 3 layers with the <b>same protocol</b> (AF features, epochs chosen on validation steps 30-34, 5 seeds, test once).</p>
+<img src="fig3_v4.png" style="width:70%">
+<p class="cap">Figure 3. F1 illicit on the test period vs. number of layers (mean &plusmn; std over 5 seeds).</p>
+<table>
+<tr><th>Model</th><th class="n">1 layer: val / test</th><th class="n">2 layers: val / test</th><th class="n">3 layers: val / test</th><th>Depth chosen on validation</th></tr>
+<tr><td>GCN</td><td class="n">0.488 / 0.303</td><td class="n"><b>0.829 / 0.637</b></td><td class="n">0.828 / 0.586</td><td>2 (by 0.001)</td></tr>
+<tr><td>GraphSAGE</td><td class="n">0.568 / 0.343</td><td class="n">0.900 / 0.686</td><td class="n"><b>0.903 / 0.698</b></td><td>3 (by 0.003)</td></tr>
+<tr><td>GAT</td><td class="n">0.569 / 0.328</td><td class="n">0.845 / 0.598</td><td class="n"><b>0.869 / 0.541</b></td><td>3 (by 0.024, test score drops)</td></tr>
+</table>
+</div>
+<ul>
+<li><b>A 3rd layer brings no clear gain:</b> GraphSAGE 0.686 &rarr; 0.698 (about one standard deviation), GCN 0.637 &rarr; 0.586, GAT 0.598 &rarr; 0.541. The GCN drop fits <b>over-smoothing</b>: GCN only averages, so more hops can dilute the rare illicit signal. GraphSAGE keeps the node&rsquo;s own vector.</li>
+<li><b>1 layer is much worse (F1 &asymp; 0.3)</b>, but not only because of the single hop: with one layer there is no hidden layer and no ReLU, so the model is almost linear, and it still underfits at the 300-epoch limit.</li>
+<li><b>Conclusion:</b> 2 layers is kept: the simpler model, with no clear loss.</li>
+</ul>
+
+<div class="keep">
+<h3>5.2 Is there overfitting?</h3>
+<p>Same RF setup (earlier runs of the same models, so values differ slightly from Table 1), measured at four levels. A fully grown RF always scores about 1.0 on its own training data, so the useful signals are the gaps <b>train &rarr; OOB</b> (out-of-bag: each tree scored on rows it did not see) and <b>validation &rarr; test</b>.</p>
+<table>
+<tr><th>Model</th><th class="n">Train 1-34</th><th class="n">OOB 1-34</th><th class="n">Val 30-34</th><th class="n">Test 35-42</th><th class="n">Test 43-49</th><th>Diagnosis</th></tr>
+<tr><td>RF on LF</td><td class="n">1.000</td><td class="n">0.950</td><td class="n">0.959</td><td class="n">0.889</td><td class="n">0.028</td><td>no overfitting</td></tr>
+<tr><td>RF on AF</td><td class="n">1.000</td><td class="n">0.959</td><td class="n">0.971</td><td class="n">0.914</td><td class="n">0.033</td><td>no overfitting</td></tr>
+<tr class="warn"><td>RF on centralities only</td><td class="n">0.974</td><td class="n">0.680</td><td class="n">0.077</td><td class="n">0.019</td><td class="n">0.018</td><td><b>clear overfitting</b> (learns noise)</td></tr>
+<tr class="warn"><td>RF on GraphSAGE embedding only</td><td class="n">1.000</td><td class="n">0.932</td><td class="n">0.953</td><td class="n">0.680</td><td class="n">0.012</td><td><b>optimistic validation</b> (see below)</td></tr>
+<tr><td>Hybrid: RF on LF + embedding</td><td class="n">1.000</td><td class="n">0.951</td><td class="n">0.977</td><td class="n">0.901</td><td class="n">0.033</td><td>no overfitting</td></tr>
+<tr><td>Hybrid: RF on AF + embedding</td><td class="n">1.000</td><td class="n">0.954</td><td class="n">0.973</td><td class="n">0.912</td><td class="n">0.033</td><td>no overfitting</td></tr>
+</table>
+</div>
+<ul>
+<li><b>The hybrid does not overfit:</b> its gaps (train&rarr;OOB &asymp; 0.05, val&rarr;35-42 &asymp; 0.06-0.08) are the same as RF on AF. The RF does use the embedding (23-30% of its importance), but the test score does not move: redundant, not harmful.</li>
+<li><b>Small leak to report honestly:</b> the GraphSAGE embedding was trained with the labels of steps 1-34, validation steps included. Its validation score is therefore optimistic (0.953 val vs 0.680 on 35-42, the largest gap).</li>
+<li><b>GNNs:</b> validation 30-34 vs mean per-step F1 on 35-42 drops by 0.15-0.23 (GraphSAGE AF: 0.900 &rarr; 0.745), more than the RF: a mild overfitting to the training period.</li>
+<li><b>Label propagation (harmonic function)</b> has no learned parameter, so it cannot overfit, but its score depends on which labels are revealed: at 50% revealed, std 0.08 overall and 0.16 after step 43 (5 seeds, section 5.4).</li>
+<li><b>The collapse after step 43 is not overfitting:</b> every model generalises well up to step 42, they all fail at the same step, and simpler RFs (depth 10, class weights) do not fail less (5.3). The data changed, not the models.</li>
+</ul>
+
+<div class="keep">
+<h3>5.3 Can we survive the drift after step 43?</h3>
+<p>RF on AF, test period split before and after the shutdown. Rows with three scores are earlier single-run tests (baseline 0.830); rows with a score on steps 43-49 only are Part 8 of the notebook (mean of 3 seeds; the same RF never retrained gives 0.032).</p>
+<table>
+<tr><th>Test</th><th class="n">All test</th><th class="n">Steps 35-42</th><th class="n">Steps 43-49</th></tr>
+<tr><td>Baseline RF on AF</td><td class="n">0.830</td><td class="n">0.915</td><td class="n">0.033</td></tr>
+<tr><td>Grid search: 27 RF settings + decision threshold (val 30-34)</td><td class="n">0.830 (best = defaults)</td><td class="n">0.915</td><td class="n">0.033</td></tr>
+<tr><td>IsolationForest alone (trained on licit only)</td><td class="n">0.000</td><td class="n">0.000</td><td class="n">0.000</td></tr>
+<tr><td>RF OR IsolationForest (top 1%)</td><td class="n">0.602</td><td class="n">0.758</td><td class="n">0.011</td></tr>
+<tr><td>Self-training on train-period unknowns (best)</td><td class="n">0.831</td><td class="n">0.915</td><td class="n">0.034</td></tr>
+<tr><td>RF retrained before every step, cutoff 0.5</td><td class="n">-</td><td class="n">-</td><td class="n">0.146</td></tr>
+<tr><td>RF retrained, cutoff picked on all steps since 30</td><td class="n">-</td><td class="n">-</td><td class="n">0.190</td></tr>
+<tr><td>RF retrained, cutoff picked on recent steps (3 windows)</td><td class="n">-</td><td class="n">-</td><td class="n"><b>0.55 to 0.60</b></td></tr>
+</table>
+</div>
+<ul>
+<li>Tuning, anomaly detection and self-training do not help: IsolationForest even finds illicit transactions <b>more normal</b> than licit ones (AUC 0.127 on 35-42) and catches 0 of the 166 illicit transactions missed after step 43.</li>
+<li><b>Retraining with a cutoff picked on recent past steps</b> recovers 0.55 to 0.60, mostly on <b>steps 48 and 49</b> (92 of the 169 illicit); steps 43 to 47 stay weak. With cutoff 0.5 it is only 0.146: steps 48 and 49 are ranked well (AP 0.855 and 0.989) but with probabilities under 0.5.</li>
+<li><b>Caution:</b> the windows were compared after seeing the results, and labels are assumed known before the next step. Trained up to step 46 and tested on 47-49 without retraining: 0.017. Trained on all other steps, past and future: 0.168.</li>
+<li>Labels from the current period also help: LP, GNNs and the RF all recover part of the score (5.4).</li>
+</ul>
+<div class="box yellow">
+<p><b>Finding:</b> a model trained once on steps 1 to 34 fails after the shutdown. Retraining with a cutoff adapted to recent steps recovers part of it, late (steps 48 and 49).</p>
+</div>
+
+<div class="keep">
+<h3>5.4 Label propagation vs GNN, with the same labels</h3>
+<p><b>Protocol:</b> in every test step, k% of the labels are revealed at random and every method is scored on the <b>same hidden nodes</b>. Settings and decision cutoffs are chosen on steps 30-34 only, 5 seeds. &ldquo;+ revealed&rdquo; = trained on the past plus the revealed labels. These scores use labels of the test steps: <b>not comparable to Table 1</b>.</p>
+<p class="cap">Table 2. F1 illicit on the hidden nodes (mean &plusmn; std over 5 seeds). The cutoff is tuned for every method, because 0.5 penalises LP.</p>
+<table style="font-size:8.5pt">
+<tr><th rowspan="2">Method</th><th class="n" colspan="3">All test steps (35-49)</th><th class="n" colspan="3">After the shutdown (43-49)</th></tr>
+<tr><th class="n">10%</th><th class="n">30%</th><th class="n">50%</th><th class="n">10%</th><th class="n">30%</th><th class="n">50%</th></tr>
+<tr><td>Label propagation alone</td><td class="n">0.471 &plusmn; 0.04</td><td class="n">0.580 &plusmn; 0.02</td><td class="n">0.564 &plusmn; 0.08</td><td class="n">0.478 &plusmn; 0.07</td><td class="n">0.530 &plusmn; 0.15</td><td class="n">0.439 &plusmn; 0.16</td></tr>
+<tr><td>RF on AF, no test labels</td><td class="n">0.819 &plusmn; 0.00</td><td class="n">0.821 &plusmn; 0.01</td><td class="n">0.818 &plusmn; 0.01</td><td class="n">0.028 &plusmn; 0.01</td><td class="n">0.025 &plusmn; 0.02</td><td class="n">0.030 &plusmn; 0.02</td></tr>
+<tr class="best"><td>RF on AF + revealed</td><td class="n">0.858 &plusmn; 0.01</td><td class="n">0.877 &plusmn; 0.01</td><td class="n">0.874 &plusmn; 0.01</td><td class="n">0.406 &plusmn; 0.08</td><td class="n">0.562 &plusmn; 0.09</td><td class="n">0.608 &plusmn; 0.03</td></tr>
+<tr><td>GCN + revealed</td><td class="n">0.704 &plusmn; 0.01</td><td class="n">0.741 &plusmn; 0.01</td><td class="n">0.739 &plusmn; 0.06</td><td class="n">0.031 &plusmn; 0.01</td><td class="n">0.344 &plusmn; 0.09</td><td class="n">0.322 &plusmn; 0.18</td></tr>
+<tr><td>GAT + revealed</td><td class="n">0.740 &plusmn; 0.02</td><td class="n">0.776 &plusmn; 0.02</td><td class="n">0.792 &plusmn; 0.03</td><td class="n">0.313 &plusmn; 0.07</td><td class="n">0.458 &plusmn; 0.07</td><td class="n">0.487 &plusmn; 0.10</td></tr>
+<tr><td>GraphSAGE, no test labels</td><td class="n">0.689 &plusmn; 0.01</td><td class="n">0.695 &plusmn; 0.01</td><td class="n">0.698 &plusmn; 0.01</td><td class="n">0.012 &plusmn; 0.00</td><td class="n">0.010 &plusmn; 0.01</td><td class="n">0.015 &plusmn; 0.01</td></tr>
+<tr><td>GraphSAGE + revealed</td><td class="n">0.790 &plusmn; 0.00</td><td class="n">0.797 &plusmn; 0.05</td><td class="n">0.822 &plusmn; 0.01</td><td class="n">0.374 &plusmn; 0.04</td><td class="n">0.466 &plusmn; 0.03</td><td class="n">0.497 &plusmn; 0.05</td></tr>
+<tr><td>GraphSAGE + revealed, then LP</td><td class="n">0.784 &plusmn; 0.02</td><td class="n">0.785 &plusmn; 0.05</td><td class="n">0.826 &plusmn; 0.01</td><td class="n">0.357 &plusmn; 0.06</td><td class="n">0.427 &plusmn; 0.11</td><td class="n">0.506 &plusmn; 0.05</td></tr>
+<tr><td>GraphSAGE + labels as input</td><td class="n">0.791 &plusmn; 0.02</td><td class="n">0.827 &plusmn; 0.01</td><td class="n">0.839 &plusmn; 0.01</td><td class="n">0.363 &plusmn; 0.06</td><td class="n">0.503 &plusmn; 0.01</td><td class="n">0.536 &plusmn; 0.04</td></tr>
+<tr><td>Directed GraphSAGE + labels as input</td><td class="n">0.783 &plusmn; 0.01</td><td class="n">0.835 &plusmn; 0.02</td><td class="n">0.853 &plusmn; 0.01</td><td class="n">0.359 &plusmn; 0.04</td><td class="n">0.518 &plusmn; 0.04</td><td class="n">0.562 &plusmn; 0.04</td></tr>
+</table>
+</div>
+<ul>
+<li><b>Overall, the GNN clearly beats LP:</b> GraphSAGE + revealed is above LP on 5 seeds out of 5 at every k. LP only sees labels, the GNN also sees features.</li>
+<li><b>Labels as GNN input</b> (known labels of the neighbours become two features; a node never sees its own) help clearly only at 50% (+0.017, 5 seeds of 5). At 30% the gain (+0.030) is fragile: +0.012 at cutoff 0.5. Nothing clear at 10%. <b>Smoothing the GNN output with LP</b> gives no reliable gain (-0.012 to +0.004).</li>
+<li><b>After step 43</b> LP is competitive: ahead of GraphSAGE on average at 10% and 30%, but very noisy (std up to 0.16, few illicit nodes). RF on AF with the same labels reaches 0.406 to 0.608.</li>
+<li><b>Edge direction:</b> LP along the directed edges fails (F1 at most 0.12 at cutoff 0.5, against 0.55 undirected at 50%): at most 2% of hidden nodes receive any score. Directed GraphSAGE without test labels: AF 0.634 &plusmn; 0.024 against 0.684 &plusmn; 0.019 undirected (worse), LF 0.643 &plusmn; 0.023 against 0.630 &plusmn; 0.021 (no clear gain).</li>
+</ul>
+<div class="box yellow">
+<p><b>Finding:</b> with revealed labels the order is <b>RF &gt; GNN &gt; LP</b> at every level (steps 35-49). RF on AF goes from 0.03 to 0.41 on steps 43-49 with only 10% of the labels. LP&rsquo;s one strong point is 10% on steps 43-49 (0.478), but it is noisy.</p>
+</div>
+
+<div class="keep">
+<h3>5.5 Can label propagation label the 77% unknown?</h3>
+<p>Known labels of all steps are hidden in turn (5 folds), so this is not a future test.</p>
+<table><tr><th>Method</th><th class="n">F1, all steps</th><th class="n">F1, steps 43-49</th><th class="n">AP</th></tr>
+<tr><td>Label propagation</td><td class="n">0.718</td><td class="n">0.488</td><td class="n">0.649</td></tr>
+<tr><td>RF</td><td class="n">0.947</td><td class="n">0.729</td><td class="n">0.979</td></tr>
+<tr class="best"><td>RF + LP smoothing</td><td class="n">0.957</td><td class="n">0.755</td><td class="n">0.983</td></tr></table>
+</div>
+<ul><li>LP marks 8,430 unknown transactions as illicit, the RF 7,593, and they agree on 1,231. Training the RF on LP labels of past unknowns <b>lowers</b> F1 from 0.827 to about 0.71.</li></ul>
+
+<h2>6. Limits and next steps</h2>
+<table>
+<tr><th>Limit</th><th>Status / next step</th></tr>
+<tr><td>Models trained once collapse after step 43 (concept drift)</td><td>retraining with a recent cutoff tested: 0.032 &rarr; 0.55 to 0.60 (5.3), mostly steps 48 and 49. Labelling 10% of each step tested: 0.028 &rarr; 0.406 for the RF (5.4). Next: choose which nodes to label (active learning); temporal GNNs (EvolveGCN)</td></tr>
+<tr><td>Recall stays around 0.72: 1 illicit in 4 is missed</td><td>threshold and class weights tuned on validation: no gain (defaults are best)</td></tr>
+<tr><td>77% of nodes unlabelled, few illicit examples</td><td>self-training tested: no gain (pseudo-labels are mostly licit, old patterns). Label propagation needs labels in the same step, and the GNN beats it overall (5.4)</td></tr>
+<tr><td>GNN depth chosen from the course</td><td>tested 1-3 layers: no clear gain from a 3rd, 2 kept (5.1)</td></tr>
+<tr><td>GNN decisions are hard to explain</td><td>explainability (GNNExplainer)</td></tr>
+<tr><td>Elliptic is CC BY-NC-ND (non-commercial)</td><td>a real product needs its own data</td></tr>
+</table>
+
+<h2>7. Conclusion</h2>
+<div class="box green">
+<p><b>1.</b> Global centralities and shallow embeddings bring (almost) nothing on future transactions: one is uninformative, the other transductive.</p>
+<p><b>2.</b> The useful structure is the <b>local neighbourhood</b>: a Random Forest on neighbour features (AF) reaches <b>F1 0.827</b>; the hybrid (0.830) and LP smoothing (0.829) are too close to count as better.</p>
+<p><b>3.</b> A GNN <b>learns</b> those neighbour features automatically (+0.026 over LF), useful when they are not hand-made. A 3rd layer brings no clear gain.</p>
+<p><b>4.</b> A model trained once on steps 1-34 fails after step 43. What helps: <b>recent labels, regular retraining and an adapted cutoff</b>; the effect appears late (steps 48 and 49).</p>
+<p><b>5.</b> With the same revealed labels: RF &gt; GNN &gt; LP. GraphSAGE beats label propagation (0.822 against 0.564 at 50%). Feeding labels into the GNN helps clearly only at 50%; RF on AF stays the best (0.874).</p>
+</div>
+
+</body></html>
