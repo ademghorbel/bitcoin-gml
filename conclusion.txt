@@ -1,0 +1,92 @@
+BITCOIN GML: PROJECT CONCLUSION (01/12/2026)
+============================================
+
+QUESTION
+Can a transaction's place in the Bitcoin graph reveal that it is illicit?
+Train on steps 1 to 34, test on steps 35 to 49. Score = illicit F1 (how well
+the rare illicit class is caught without false alarms).
+
+
+1. WITH NO TEST LABELS (main protocol)
+
+  Centralities alone                        0.020
+  DeepWalk / node2vec alone                 0
+  LP alone                                  0
+  Best GNN (GraphSAGE, AF)                  0.690 +/- 0.014
+  RF on LF (own features)                   0.794
+  RF on AF (own + neighbours' features)     0.827
+  RF AF + LP smoothing                      0.829 (too small a gain to count)
+  Hybrid: RF AF + GraphSAGE embedding       0.830 (too small a gain to count)
+
+- Why RF wins: most of the signal is in the transaction itself. Only 12% of an
+  illicit node's neighbours are illicit.
+- What the graph adds: averaging the direct neighbours' features (AF) gives
+  +0.033.
+- Why embeddings give 0: time steps are not connected, so positions learned in
+  the past mean nothing in the future. LP alone gives 0 for the same reason.
+
+
+2. THE WALL: STEP 43
+
+After the dark market shutdown, RF AF falls from 0.914 (steps 35-42) to 0.032
+(steps 43-49). Every model trained once on steps 1 to 34 collapses (drift).
+
+- Retraining before each step, cutoff 0.5: 0.146.
+- Retraining + cutoff picked on recent past steps: 0.55 to 0.60, mostly thanks
+  to steps 48 and 49 (92 of 169 illicit). Steps 43 to 47 stay weak.
+- Trained up to step 46, tested on 47-49: 0.017. Trained on all other steps,
+  past and future: 0.168. So mixing the steps is not the fix.
+- Caution: the windows were compared after seeing the results.
+
+
+3. GNN WITH LP (the prof's request)
+
+LP needs labels inside each test step, so we reveal 10, 30 or 50% and score
+only the hidden ones. F1 over steps 35 to 49, mean of 5 seeds, cutoff tuned on
+validation:
+
+                                        10%     30%     50%
+  LP alone                             0.471   0.580   0.564
+  GraphSAGE, past labels only          0.689   0.695   0.698
+  GraphSAGE + revealed labels          0.790   0.797   0.822
+  + LP smoothing after the GNN         0.784   0.785   0.826
+  + labels fed into the GNN            0.791   0.827   0.839
+  RF AF + revealed labels              0.858   0.877   0.874  (best)
+
+- Order at every level: RF > GNN > LP.
+- LP after the GNN: no reliable gain (-0.012 to +0.004).
+- Labels as GNN input: clear only at 50% (+0.017, 5/5 seeds). At 30% fragile
+  (+0.030, but +0.012 at cutoff 0.5). Nothing clear at 10%.
+- What really helps is fresh labels: on steps 43-49, GraphSAGE goes from about
+  0.01 to 0.374, 0.466 and 0.497.
+- LP's one strength: at 10% on steps 43-49 it gets 0.478, against 0.374 for
+  GraphSAGE and 0.406 for RF, but noisy (std 0.07).
+- Edge direction: directed LP is weak (at most 0.119 at cutoff 0.5, against
+  0.548 undirected). Directed GraphSAGE loses without test labels (AF 0.634
+  against 0.684), gains a little at 50% with labels as input (0.853 vs 0.839).
+
+
+4. LABELLING THE 77% UNKNOWN
+
+On known labels that we hide (5 folds, all steps): LP 0.718, RF 0.947,
+RF + LP smoothing 0.957. Training the RF on LP labels of past unknowns lowers
+F1 from 0.827 to about 0.71.
+
+
+SENTENCE TO SAY
+
+"On Elliptic, the signal is mostly in the transaction's own behaviour, so a
+Random Forest on neighbour-averaged features beats every graph model used
+alone. Feeding labels into the GNN helps clearly only when many labels are
+available. A model trained once on steps 1 to 34 fails after the shutdown;
+retraining with a cutoff adapted to recent steps recovers part of it, late
+(steps 48 and 49)."
+
+
+LIMITS
+
+- The revealed-label scores (part 3) cannot be compared with part 1: those
+  models see part of the test labels.
+- Assumption: "GNN with LP" means combining them.
+- Numbers come from notebooks/00_projet_complet.ipynb (parts 1 to 7 on Kaggle,
+  parts 8 and 9 on local CPU).
